@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Smart Home Dashboard</title>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background: linear-gradient(135deg, #f2f6fc, #e6ecf9);
+        margin: 0;
+        padding: 0;
+      }
+      h1 {
+        text-align: center;
+        padding: 20px;
+        font-size: 2rem;
+        color: #333;
+      }
+      .dashboard {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+        padding: 30px;
+      }
+      .card {
+        background: white;
+        border-radius: 16px;
+        padding: 20px;
+        box-shadow: 0px 6px 12px rgba(0, 0, 0, 0.1);
+        text-align: center;
+        transform: scale(0.9);
+        opacity: 0;
+      }
+      .card h2 {
+        margin-bottom: 15px;
+        color: #444;
+      }
+      .device {
+        margin: 15px 0;
+      }
+      .device img {
+        width: 70px;
+        height: 70px;
+        display: block;
+        margin: auto;
+        transition: transform 0.3s ease;
+      }
+      .device img:hover {
+        transform: rotate(8deg) scale(1.05);
+      }
+      button {
+        margin: 5px;
+        padding: 8px 16px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: bold;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+      button:hover {
+        transform: scale(1.08);
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+      }
+      .on {
+        background: #4caf50;
+        color: white;
+      }
+      .off {
+        background: #f44336;
+        color: white;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Smart Home Dashboard</h1>
+
+    <div class="dashboard">
+      <!-- Smart Lamps -->
+      <div class="card">
+        <h2>Smart Lamps</h2>
+        <div id="lamps"></div>
+      </div>
+
+      <!-- Smart Door Lock -->
+      <div class="card">
+        <h2>Smart Door Lock</h2>
+        <div class="device">
+          <img id="doorImg" src="https://img.icons8.com/fluency/96/lock-2.png" />
+          <p>Status: <span id="doorStatus">LOCKED</span></p>
+          <button class="on" onclick="controlDoor('UNLOCK')">Unlock</button>
+          <button class="off" onclick="controlDoor('LOCK')">Lock</button>
+        </div>
+      </div>
+
+      <!-- Smart Fan -->
+      <div class="card">
+        <h2>Smart Fan</h2>
+        <div class="device">
+          <img
+            id="fanImg"
+            src="https://img.icons8.com/fluency/96/fan.png"
+            style="filter: grayscale(1)"
+          />
+          <div>
+            <button class="on" onclick="controlFan('ON')">ON</button>
+            <button class="off" onclick="controlFan('OFF')">OFF</button>
+          </div>
+          <div>
+            <label
+              ><input type="checkbox" id="autoFan" onchange="toggleAutoFan()" />
+              Auto Mode (temp > 30°C)</label
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MQTT.js -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script>
+      // Connect MQTT
+      const client = mqtt.connect("wss://danishathoyy21.cloud.shiftr.io:443", {
+        username: "danishathoyy21",
+        password: "namoe",
+        clientId: "webClient-" + Math.random().toString(16).substr(2, 8),
+        clean: true,
+      });
+
+      client.on("connect", () => {
+        console.log("Connected to shiftr.io");
+        client.subscribe("smartHome/status/#");
+      });
+
+      // Generate 4 lamp controls
+      const lampContainer = document.getElementById("lamps");
+      for (let i = 1; i <= 4; i++) {
+        lampContainer.innerHTML += `
+        <div class="device">
+          <p>Lamp ${i}</p>
+          <img id="lamp${i}" src="https://img.icons8.com/fluency/96/light-off.png">
+          <div>
+            <button class="on" onclick="controlLamp(${i}, 'ON')">ON</button>
+            <button class="off" onclick="controlLamp(${i}, 'OFF')">OFF</button>
+          </div>
+        </div>
+      `;
+      }
+
+      // Control Lamp
+      function controlLamp(id, state) {
+        client.publish(`smartHome/control/lamp${id}`, state);
+        document.getElementById(`lamp${id}`).src =
+          state === "ON"
+            ? "https://img.icons8.com/fluency/96/light-on.png"
+            : "https://img.icons8.com/fluency/96/light-off.png";
+        console.log(`Lamp ${id} set to ${state}`);
+      }
+
+      // Control Fan
+      function controlFan(state) {
+        client.publish("smartHome/control/fan", state);
+        const fanImg = document.getElementById("fanImg");
+        if (state === "ON") {
+          fanImg.style.filter = "none";
+          gsap.to(fanImg, { rotation: "+=360", repeat: -1, duration: 1, ease: "linear" });
+        } else {
+          fanImg.style.filter = "grayscale(1)";
+          gsap.killTweensOf(fanImg);
+          gsap.to(fanImg, { rotation: 0, duration: 0.5 });
+        }
+        console.log(`Fan set to ${state}`);
+      }
+
+      // Auto Fan
+      function toggleAutoFan() {
+        if (document.getElementById("autoFan").checked) {
+          console.log("Auto Fan Mode ON");
+        } else {
+          console.log("Auto Fan Mode OFF");
+        }
+      }
+
+      // Control Door
+      function controlDoor(state) {
+        client.publish("smartHome/control/door", state);
+        const doorImg = document.getElementById("doorImg");
+        document.getElementById("doorStatus").textContent = state;
+        if (state === "UNLOCK") {
+          doorImg.src = "https://img.icons8.com/fluency/96/unlock-2.png";
+        } else {
+          doorImg.src = "https://img.icons8.com/fluency/96/lock-2.png";
+        }
+        gsap.fromTo(
+          doorImg,
+          { scale: 0.8, opacity: 0.5 },
+          { scale: 1, opacity: 1, duration: 0.6, ease: "back.out(1.7)" }
+        );
+        console.log(`Door ${state}`);
+      }
+
+      // Handle MQTT messages
+      client.on("message", (topic, message) => {
+        console.log(`Received: ${topic} -> ${message.toString()}`);
+        if (topic === "smartHome/sensor/temp") {
+          let temp = parseFloat(message.toString());
+          if (temp > 30 && document.getElementById("autoFan").checked) {
+            controlFan("ON");
+          }
+        }
+      });
+
+      // Animate dashboard cards
+      gsap.to(".card", {
+        scale: 1,
+        opacity: 1,
+        stagger: 0.2,
+        duration: 0.6,
+        ease: "back.out(1.7)",
+      });
+    </script>
+  </body>
+</html>
